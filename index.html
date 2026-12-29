@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Playable Kick Drum Synth</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Custom visual styling for the synthesizer pad, tactile press animation, and range sliders */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    .kick-pad {
+      width: clamp(148px, 42vw, 208px);
+      height: clamp(148px, 42vw, 208px);
+      background: radial-gradient(circle at 32% 28%, #fb7185 0%, #e11d48 52%, #881337 100%);
+      box-shadow:
+        0 18px 36px -10px rgba(225, 29, 72, 0.55),
+        0 6px 0 #680e29,
+        inset 0 2px 4px rgba(255, 255, 255, 0.35);
+      transition: transform 80ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 80ms cubic-bezier(0.22, 1, 0.36, 1), filter 120ms ease;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    .kick-pad:hover {
+      filter: brightness(1.06);
+    }
+
+    .kick-pad.is-active,
+    .kick-pad:active {
+      transform: translateY(5px) scale(0.965);
+      box-shadow:
+        0 6px 16px -6px rgba(225, 29, 72, 0.45),
+        0 1px 0 #680e29,
+        inset 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    @keyframes pulse-ring {
+      0% {
+        transform: scale(0.96);
+        opacity: 0.7;
+      }
+      100% {
+        transform: scale(1.34);
+        opacity: 0;
+      }
+    }
+
+    .pulse-ring {
+      animation: pulse-ring 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    input[type="range"].synth-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 8px;
+      border-radius: 9999px;
+      background: rgba(148, 163, 184, 0.25);
+      outline: none;
+    }
+
+    input[type="range"].synth-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: #f43f5e;
+      border: 3px solid #fff1f2;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+    }
+
+    input[type="range"].synth-slider::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: #f43f5e;
+      border: 3px solid #fff1f2;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6">
+  <main class="w-full max-w-md rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl p-6 sm:p-8 flex flex-col gap-7">
+    <!-- Header -->
+    <header class="flex items-start justify-between gap-4">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-widest text-rose-400">Web Audio Synth</p>
+        <h1 class="text-2xl font-bold tracking-tight text-white mt-0.5">Kick Drum</h1>
+      </div>
+      <button
+        id="reset-btn"
+        type="button"
+        class="rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 px-3 py-2 text-xs font-medium text-slate-200 border border-slate-700 transition"
+      >
+        Reset
+      </button>
+    </header>
+
+    <!-- Playable Pad Section -->
+    <section class="relative flex flex-col items-center justify-center py-3">
+      <div class="relative flex items-center justify-center">
+        <span
+          id="pulse-ring"
+          aria-hidden="true"
+          class="pointer-events-none absolute w-48 h-48 rounded-full border-2 border-rose-400/70 opacity-0"
+        ></span>
+        <button
+          id="kick-btn"
+          type="button"
+          aria-label="Trigger kick drum"
+          class="kick-pad rounded-full flex flex-col items-center justify-center text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300/70"
+        >
+          <span class="text-xl font-bold tracking-wide">KICK</span>
+          <span class="text-[11px] uppercase tracking-widest text-rose-100/90 mt-1">Spacebar</span>
+        </button>
+      </div>
+      <p id="status-msg" class="mt-5 text-xs text-slate-400 text-center min-h-[1.25rem]">
+        Tap the pad or press Space to play.
+      </p>
+    </section>
+
+    <!-- Controls Section -->
+    <section class="flex flex-col gap-5 rounded-2xl bg-slate-950/70 border border-slate-800/80 p-4 sm:p-5">
+      <!-- Pitch (Start Hz) -->
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center justify-between text-sm">
+          <label for="pitch-slider" class="font-medium text-slate-200">Pitch (Start Hz)</label>
+          <span id="pitch-val" class="font-mono text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-lg">
+            150 Hz
+          </span>
+        </div>
+        <input
+          id="pitch-slider"
+          type="range"
+          min="60"
+          max="320"
+          step="1"
+          value="150"
+          class="synth-slider"
+        />
+      </div>
+
+      <!-- Decay (ms) -->
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center justify-between text-sm">
+          <label for="decay-slider" class="font-medium text-slate-200">Decay</label>
+          <span id="decay-val" class="font-mono text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-lg">
+            320 ms
+          </span>
+        </div>
+        <input
+          id="decay-slider"
+          type="range"
+          min="80"
+          max="900"
+          step="5"
+          value="320"
+          class="synth-slider"
+        />
+      </div>
+
+      <!-- Volume -->
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center justify-between text-sm">
+          <label for="volume-slider" class="font-medium text-slate-200">Volume</label>
+          <span id="volume-val" class="font-mono text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-lg">
+            85%
+          </span>
+        </div>
+        <input
+          id="volume-slider"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value="85"
+          class="synth-slider"
+        />
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Default synth parameters
+      const DEFAULTS = {
+        pitchHz: 150,
+        decayMs: 320,
+        volumePct: 85
+      };
+
+      // DOM references
+      const kickBtn = document.getElementById('kick-btn');
+      const resetBtn = document.getElementById('reset-btn');
+      const pulseRing = document.getElementById('pulse-ring');
+      const statusMsg = document.getElementById('status-msg');
+
+      const pitchSlider = document.getElementById('pitch-slider');
+      const decaySlider = document.getElementById('decay-slider');
+      const volumeSlider = document.getElementById('volume-slider');
+
+      const pitchVal = document.getElementById('pitch-val');
+      const decayVal = document.getElementById('decay-val');
+      const volumeVal = document.getElementById('volume-val');
+
+      let audioCtx = null;
+      let noiseBuffer = null;
+
+      /**
+       * Lazily creates and resumes the Web Audio AudioContext.
+       */
+      function getAudioContext() {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) {
+          throw new Error('Web Audio API is not supported in this browser.');
+        }
+
+        if (!audioCtx) {
+          audioCtx = new AudioContextClass();
+        }
+
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(function () {
+            // Handled gracefully by UI message if needed
+          });
+        }
+
+        return audioCtx;
+      }
+
+      /**
+       * Creates a short cached white-noise buffer for the subtle click transient.
+       */
+      function getClickNoiseBuffer(ctx) {
+        if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) {
+          return noiseBuffer;
+        }
+
+        const length = Math.max(1, Math.floor(ctx.sampleRate * 0.025));
+        const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+        const channel = buffer.getChannelData(0);
+
+        for (let i = 0; i < length; i++) {
+          channel[i] = (Math.random() * 2 - 1) * (1 - i / length);
+        }
+
+        noiseBuffer = buffer;
+        return buffer;
+      }
+
+      /**
+       * Updates displayed parameter readouts.
+       */
+      function syncReadouts() {
+        pitchVal.textContent = pitchSlider.value + ' Hz';
+        decayVal.textContent = decaySlider.value + ' ms';
+        volumeVal.textContent = volumeSlider.value + '%';
+      }
+
+      /**
+       * Triggers the visual press ring animation on the circular pad.
+       */
+      function triggerVisualPulse() {
+        kickBtn.classList.add('is-active');
+        pulseRing.classList.remove('pulse-ring');
+        void pulseRing.offsetWidth; // Force reflow to restart animation
+        pulseRing.classList.add('pulse-ring');
+
+        window.setTimeout(function () {
+          kickBtn.classList.remove('is-active');
+        }, 120);
+      }
+
+      /**
+       * Synthesizes a punchy sine-wave kick with pitch drop and subtle click transient.
+       */
+      function triggerKick() {
+        triggerVisualPulse();
+
+        try {
+          const ctx = getAudioContext();
+          const now = ctx.currentTime;
+
+          const startPitch = Number(pitchSlider.value) || DEFAULTS.pitchHz;
+          const decaySec = Math.max(0.08, (Number(decaySlider.value) || DEFAULTS.decayMs) / 1000);
+          const masterGainLevel = Math.min(1, Math.max(0, (Number(volumeSlider.value) || 0) / 100));
+
+          // Master output gain for safe headroom
+          const masterGain = ctx.createGain();
+          masterGain.gain.setValueAtTime(masterGainLevel * 0.9, now);
+          masterGain.connect(ctx.destination);
+
+          // 1. Body: sine oscillator with rapid pitch envelope
+          const osc = ctx.createOscillator();
+          const oscGain = ctx.createGain();
+          osc.type = 'sine';
+
+          const endPitch = 42;
+          osc.frequency.setValueAtTime(startPitch, now);
+          osc.frequency.exponentialRampToValueAtTime(endPitch, now + Math.min(0.11, decaySec * 0.45));
+          osc.frequency.exponentialRampToValueAtTime(28, now + decaySec);
+
+          oscGain.gain.setValueAtTime(0.001, now);
+          oscGain.gain.linearRampToValueAtTime(1.0, now + 0.004);
+          oscGain.gain.exponentialRampToValueAtTime(0.001, now + decaySec);
+
+          osc.connect(oscGain);
+          oscGain.connect(masterGain);
+
+          osc.start(now);
+          osc.stop(now + decaySec + 0.03);
+
+          // 2. Transient: subtle high-passed noise click for beater definition
+          const clickSource = ctx.createBufferSource();
+          clickSource.buffer = getClickNoiseBuffer(ctx);
+
+          const clickFilter = ctx.createBiquadFilter();
+          clickFilter.type = 'highpass';
+          clickFilter.frequency.setValueAtTime(1600, now);
+
+          const clickGain = ctx.createGain();
+          clickGain.gain.setValueAtTime(0.28, now);
+          clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.018);
+
+          clickSource.connect(clickFilter);
+          clickFilter.connect(clickGain);
+          clickGain.connect(masterGain);
+
+          clickSource.start(now);
+          clickSource.stop(now + 0.025);
+
+          statusMsg.textContent =
+            'Kick @ ' + startPitch + 'Hz · ' + decaySlider.value + 'ms decay';
+        } catch (err) {
+          statusMsg.textContent = err && err.message ? err.message : 'Unable to play audio.';
+        }
+      }
+
+      // Pointer & keyboard bindings
+      kickBtn.addEventListener('pointerdown', function (event) {
+        event.preventDefault();
+        triggerKick();
+      });
+
+      window.addEventListener('keydown', function (event) {
+        if (event.code === 'Space' && !event.repeat) {
+          const tag = document.activeElement && document.activeElement.tagName;
+          if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+            event.preventDefault();
+            triggerKick();
+          }
+        }
+      });
+
+      resetBtn.addEventListener('click', function () {
+        pitchSlider.value = String(DEFAULTS.pitchHz);
+        decaySlider.value = String(DEFAULTS.decayMs);
+        volumeSlider.value = String(DEFAULTS.volumePct);
+        syncReadouts();
+        statusMsg.textContent = 'Reset to default kick settings.';
+      });
+
+      pitchSlider.addEventListener('input', syncReadouts);
+      decaySlider.addEventListener('input', syncReadouts);
+      volumeSlider.addEventListener('input', syncReadouts);
+
+      syncReadouts();
+    })();
+  </script>
+</body>
+</html>
